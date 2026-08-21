@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<title>Scratch & Win</title>
+<style>
+:root{--bg:#070a14;--card:#11182b;--card2:#171f36;--text:#f8fafc;--muted:#9aa6bf;--gold:#f5c76b;--pink:#ff5c8a;--green:#62e6a7}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{min-height:100svh}.app{max-width:520px;margin:auto;min-height:100svh;background:radial-gradient(circle at 50% -10%,#27335d 0,#0b1020 38%,#070a14 75%);padding-bottom:32px}
+.hero{padding:28px 20px 16px;text-align:center}.logo{width:78px;height:78px;border-radius:24px;object-fit:cover;border:1px solid #ffffff20;box-shadow:0 12px 40px #0008}.category{display:inline-flex;margin-top:12px;padding:7px 11px;border-radius:999px;background:#ffffff10;color:#cbd5e1;font-size:12px}
+h1{font-size:30px;line-height:1.05;margin:14px 0 7px;letter-spacing:-1px}.about{color:var(--muted);font-size:14px;line-height:1.5;margin:0 auto;max-width:400px}
+.panel{margin:10px 16px;padding:20px;border:1px solid #ffffff12;border-radius:28px;background:linear-gradient(180deg,#151d34ee,#0f1526ee);box-shadow:0 20px 70px #0007}
+.kicker{text-transform:uppercase;letter-spacing:2px;font-size:11px;color:var(--gold);font-weight:800;text-align:center}.title{text-align:center;font-size:23px;font-weight:800;margin:8px 0}.sub{text-align:center;color:var(--muted);font-size:13px}
+.scratch-wrap{position:relative;margin:20px auto 14px;width:min(100%,390px);aspect-ratio:1.55;border-radius:25px;overflow:hidden;background:linear-gradient(135deg,#ffd878,#ff9e58);box-shadow:0 18px 50px #0008}
+.offer-under{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:25px;color:#24150a}.offer-under .win{font-size:13px;font-weight:900;letter-spacing:2px}.offer-under .offer{font-size:27px;font-weight:950;line-height:1.1;margin:8px 0}.offer-under .min{font-size:12px;opacity:.75}
+#scratchCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}.hint{text-align:center;color:#7f8ba4;font-size:12px}
+.btn{width:100%;border:0;border-radius:16px;padding:15px 16px;background:linear-gradient(135deg,#f5c76b,#ff9f5a);color:#211406;font-size:16px;font-weight:900;margin-top:14px}.btn.secondary{background:#ffffff0d;color:#fff;border:1px solid #ffffff15}.timer{text-align:center;margin-top:14px;color:#cbd5e1;font-size:13px}.timer strong{color:var(--gold)}
+.result{display:none}.result.show{display:block}.result-box{padding:18px;border-radius:20px;background:#ffffff08;border:1px solid #ffffff12;text-align:center}.result-box .big{font-size:26px;font-weight:950;color:var(--gold)}.claim{font-size:12px;color:var(--muted);margin-top:7px}
+.footer{text-align:center;color:#59647a;font-size:11px;padding:18px}
+.toast{position:fixed;left:16px;right:16px;bottom:20px;z-index:20;background:#151d34;border:1px solid #ffffff16;border-radius:15px;padding:13px;text-align:center;box-shadow:0 20px 60px #000a;display:none}
+.confetti{position:fixed;z-index:30;pointer-events:none;top:-30px;font-size:18px;animation:fall 1.8s linear forwards}@keyframes fall{to{transform:translate3d(var(--x),110vh,0) rotate(720deg);opacity:0}}
+</style>
+</head>
+<body><main class="app">
+<section class="hero">
+<img id="logo" class="logo" src="icon.svg">
+<div id="category" class="category">Scratch & Win</div>
+<h1 id="shopName">Loading…</h1><p id="about" class="about"></p>
+</section>
+<section class="panel">
+<div class="kicker">Lucky Scratch</div><div class="title">Scratch & Reveal 🎁</div>
+<div class="sub" id="cooldownText">One chance at a time</div>
+<div class="scratch-wrap" id="scratchWrap">
+<div class="offer-under"><div class="win">YOU WON</div><div class="offer" id="offerText">Loading…</div><div class="min" id="offerMin"></div></div>
+<canvas id="scratchCanvas"></canvas>
+</div>
+<div class="hint" id="hint">Use your finger to scratch the silver layer</div>
+<div class="result" id="result"><div class="result-box"><div class="big">🎉 Congratulations!</div><div id="resultText"></div><div class="claim">Show this screen at the shop to claim your offer.</div></div></div>
+<div class="timer" id="timer"></div>
+<button class="btn secondary" id="again" style="display:none" onclick="location.reload()">Check again</button>
+</section>
+<div class="footer">Powered by Scratch & Win</div></main>
+<div class="toast" id="toast"></div>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbyduReLrQJ5IW-7HkDU1XArOT3dbJs7L9ZVpWMj7SPu6cawtiTMOTBaOV846kpDrn7D/exec';
+const qs=new URLSearchParams(location.search), shopId=qs.get('shop')||'SHOP001';
+const key='sw_customer_'+shopId;
+let customerKey=localStorage.getItem(key); if(!customerKey){customerKey=crypto.randomUUID();localStorage.setItem(key,customerKey)}
+let revealed=false, cooldownEnd=0, offer={};
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function jsonp(action, params={}){
+ return new Promise((resolve,reject)=>{
+   if(!API){reject(new Error('API URL missing'));return}
+   const cb='sw_'+Date.now()+'_'+Math.floor(Math.random()*9999), sc=document.createElement('script');
+   const p=new URLSearchParams({action,callback:cb,...params});
+   sc.src=API+'?'+p.toString();
+   window[cb]=d=>{delete window[cb];sc.remove();resolve(d)}
+   sc.onerror=()=>{delete window[cb];sc.remove();reject(new Error('Network error'))}
+   document.body.appendChild(sc);
+ })
+}
+function toast(t){toastEl.style.display='block';toastEl.textContent=t;setTimeout(()=>toastEl.style.display='none',2800)}
+const toastEl=document.getElementById('toast');
+async function load(){
+ try{
+  const d=await jsonp('shop',{shopId});
+  if(!d.ok)throw Error(d.error||'Shop not found');
+  const s=d.shop; shopName.textContent=s.Shop_Name||'Scratch & Win'; category.textContent=s.Category||'Special Offer'; about.textContent=s.About||'Scratch your card and reveal a surprise.';
+  if(s.Logo_URL)logo.src=s.Logo_URL;
+  cooldownText.textContent=`One scratch every ${Number(s.Scratch_Cooldown_Minutes||60)} minutes`;
+  const prev=JSON.parse(localStorage.getItem('sw_last_'+shopId)||'null');
+  if(prev && prev.offerText && Date.now()<Number(prev.nextAt)){ showLocked(prev); return; }
+  await getScratch();
+ }catch(e){shopName.textContent='Setup Required';about.textContent=e.message+'. Set your Apps Script API URL in localStorage as SW_API_URL.'}
+}
+async function getScratch(){
+ const d=await jsonp('scratch',{shopId,customerKey});
+ if(!d.ok && d.cooldown){showLocked({offerText:d.offerText,nextAt:Date.now()+d.remainingMinutes*60000});return}
+ if(!d.ok){toast(d.error||'No offer available');return}
+ offer=d.offer; offerText.textContent=offer.text; offerMin.textContent=offer.minBill>0?'Minimum bill ₹'+offer.minBill:'Valid as per shop terms';
+ setupCanvas();
+ localStorage.setItem('sw_last_'+shopId,JSON.stringify({offerText:offer.text,nextAt:Date.now()+Number(d.cooldownMinutes)*60000}));
+}
+function showLocked(x){
+ offerText.textContent=x.offerText; offerMin.textContent='Your previous scratch is saved on this device.';
+ scratchWrap.style.opacity='.7'; hint.textContent='You have already scratched this card.';
+ cooldownEnd=Number(x.nextAt); updateTimer(); setInterval(updateTimer,1000);
+}
+function updateTimer(){
+ if(!cooldownEnd)return; const left=Math.max(0,cooldownEnd-Date.now()); if(!left){timer.textContent='You can try again now.';again.style.display='block';return}
+ const m=Math.floor(left/60000),s=Math.floor(left/1000)%60; timer.innerHTML=`Try again in <strong>${m}m ${String(s).padStart(2,'0')}s</strong>`;
+}
+function setupCanvas(){
+ const c=document.getElementById('scratchCanvas'),r=c.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);c.width=r.width*dpr;c.height=r.height*dpr;const x=c.getContext('2d');x.scale(dpr,dpr);
+ const g=x.createLinearGradient(0,0,r.width,r.height);g.addColorStop(0,'#3a4050');g.addColorStop(.5,'#8e96a4');g.addColorStop(1,'#3d4350');x.fillStyle=g;x.fillRect(0,0,r.width,r.height);
+ x.fillStyle='#ffffff35';x.font='900 24px system-ui';x.textAlign='center';x.fillText('SCRATCH HERE',r.width/2,r.height/2+8);
+ let down=false,total=0;
+ function scratch(e){if(!down||revealed)return;e.preventDefault();const p=e.touches?e.touches[0]:e, q=c.getBoundingClientRect();x.globalCompositeOperation='destination-out';x.beginPath();x.arc(p.clientX-q.left,p.clientY-q.top,24,0,Math.PI*2);x.fill();total++;if(total>18){revealed=true;reveal()}}
+ c.addEventListener('pointerdown',()=>down=true);c.addEventListener('pointerup',()=>down=false);c.addEventListener('pointerleave',()=>down=false);c.addEventListener('pointermove',scratch);c.addEventListener('touchmove',scratch,{passive:false});
+}
+function reveal(){document.getElementById('result').classList.add('show');document.getElementById('resultText').innerHTML='<b>'+esc(offer.text)+'</b>';hint.textContent='Offer revealed successfully.';confetti();sound()}
+function confetti(){for(let i=0;i<75;i++){const e=document.createElement('div');e.className='confetti';e.textContent=['🎉','✨','💥','⭐'][i%4];e.style.left=Math.random()*100+'vw';e.style.setProperty('--x',(Math.random()*180-90)+'px');e.style.animationDelay=(Math.random()*.3)+'s';document.body.appendChild(e);setTimeout(()=>e.remove(),2100)}}
+function sound(){try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.setValueAtTime(600,a.currentTime);o.frequency.exponentialRampToValueAtTime(1100,a.currentTime+.25);g.gain.value=.045;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.3)}catch(e){}}
+load();
+</script></body></html>
